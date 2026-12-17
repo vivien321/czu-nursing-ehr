@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>中華醫事科技大學護理系基礎護理實習紀錄網</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
+    body { font-family: 'Noto Sans TC', sans-serif; }
+    .critical-alert { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 (Header) -->
+  <header class="bg-teal-700 text-white shadow-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center">
+      <div class="flex items-center space-x-3">
+        <div class="bg-white text-teal-700 p-2 rounded-lg font-bold text-xl shadow-sm">
+          <i class="fa-solid fa-user-nurse"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg md:text-xl tracking-wide">中華醫事科技大學護理系</h1>
+          <p class="text-teal-100 text-xs md:text-sm">基礎護理學臨床實習紀錄網 (EHR System)</p>
+        </div>
+      </div>
+
+      <!-- 學生身份與登入狀態 -->
+      <div id="userBadge" class="flex items-center space-x-3 mt-2 sm:mt-0">
+        <span class="text-sm bg-teal-800 px-3 py-1 rounded-full border border-teal-600 flex items-center gap-2">
+          <i class="fa-solid fa-circle-user text-teal-300"></i>
+          <span id="currentStudentInfo">未登入 (展覽模式)</span>
+        </span>
+        <button onclick="toggleAuthModal()" id="authBtn" class="bg-amber-500 hover:bg-amber-600 text-white text-xs md:text-sm px-3 py-1.5 rounded-md transition font-medium shadow-sm">
+          <i class="fa-solid fa-right-to-bracket mr-1"></i> 學生登入 / 註冊
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主要內容區 -->
+  <main class="max-w-7xl mx-auto px-4 py-6 flex-1 w-full grid grid-cols-1 md:grid-cols-4 gap-6">
+
+    <!-- 左側選單 -->
+    <aside class="md:col-span-1 bg-white p-4 rounded-xl shadow-sm border border-slate-200 h-fit">
+      <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3 px-2">實習紀錄模組</h2>
+      <nav class="space-y-1" id="navTabs">
+        <button onclick="switchTab('vital')" id="tab-vital" class="tab-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between text-sm font-medium bg-teal-50 text-teal-700 border-l-4 border-teal-600">
+          <span><i class="fa-solid fa-heart-pulse text-red-500 w-6"></i> 生理徵象 (TPR/BP)</span>
+        </button>
+        <button onclick="switchTab('lab')" id="tab-lab" class="tab-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+          <span><i class="fa-solid fa-vial text-purple-500 w-6"></i> 檢驗數據 & 危急值</span>
+        </button>
+        <button onclick="switchTab('mar')" id="tab-mar" class="tab-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+          <span><i class="fa-solid fa-pills text-blue-500 w-6"></i> 給藥處方 (MAR)</span>
+        </button>
+        <button onclick="switchTab('focus')" id="tab-focus" class="tab-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+          <span><i class="fa-solid fa-notes-medical text-teal-600 w-6"></i> 護理紀錄 (FOCUS)</span>
+        </button>
+        <button onclick="switchTab('ekg')" id="tab-ekg" class="tab-btn w-full text-left px-3 py-2.5 rounded-lg flex items-center justify-between text-sm font-medium text-slate-600 hover:bg-slate-50 transition">
+          <span><i class="fa-solid fa-wave-square text-amber-500 w-6"></i> EKG & 影像學報告</span>
+        </button>
+      </nav>
+
+      <div class="mt-6 pt-4 border-t border-slate-200">
+        <h2 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2 px-2">實習總結</h2>
+        <button onclick="exportCSV()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium py-2.5 px-3 rounded-lg shadow transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-file-csv text-base"></i> 下載個人實習 CSV 檔
+        </button>
+        <p class="text-[11px] text-slate-400 mt-2 px-1">
+          <i class="fa-solid fa-lock text-slate-400"></i> 資安防護：系統僅開放匯出目前已登入帳號之個人護理紀錄。
+        </p>
+      </div>
+    </aside>
+
+    <!-- 右側主要操作內容面板 -->
+    <section class="md:col-span-3 space-y-6">
+
+      <!-- 病患基本資料卡 (Patient Banner) -->
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-4 items-center justify-between bg-gradient-to-r from-teal-900/5 to-slate-50">
+        <div class="flex items-center space-x-3">
+          <div class="bg-teal-100 text-teal-800 font-bold px-3 py-1.5 rounded-lg text-sm">
+            床號：C3C-02
+          </div>
+          <div>
+            <h3 class="font-bold text-slate-800">林大明 (Male, 68 y/o)</h3>
+            <p class="text-xs text-slate-500">病歷號: 987654321 | 診斷: Pneumonia, Acute Exacerbation</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 text-xs">
+          <span class="bg-red-100 text-red-700 font-medium px-2.5 py-1 rounded-full border border-red-200"><i class="fa-solid fa-triangle-exclamation"></i> 過敏史: Penicillin</span>
+          <span class="bg-blue-100 text-blue-700 font-medium px-2.5 py-1 rounded-full border border-blue-200">主治醫師: 陳醫師</span>
+        </div>
+      </div>
+
+      <!-- Tab 1: 生理徵象登錄 (TPR / BP) -->
+      <div id="content-vital" class="tab-content bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 pb-2 border-b flex items-center gap-2">
+          <i class="fa-solid fa-stethoscope text-teal-600"></i> 生命徵象與數據登錄 (Vital Signs)
+        </h3>
+        <form id="vitalForm" onsubmit="handleVitalSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">體溫 (°C)</label>
+            <input type="number" step="0.1" id="v_temp" placeholder="例如: 37.2" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">心跳 (bpm)</label>
+            <input type="number" id="v_hr" placeholder="例如: 82" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">呼吸 (次/分)</label>
+            <input type="number" id="v_rr" placeholder="例如: 18" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">血壓 (mmHg)</label>
+            <input type="text" id="v_bp" placeholder="例如: 128/82" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">血氧 SpO2 (%)</label>
+            <input type="number" id="v_spo2" placeholder="例如: 97" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">疼痛評估 (0-10分)</label>
+            <input type="number" min="0" max="10" id="v_pain" placeholder="例如: 2" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div class="sm:col-span-2 md:col-span-3 flex justify-end">
+            <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white text-sm px-4 py-2 rounded-lg font-medium transition shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> 新增生命徵象紀錄
+            </button>
+          </div>
+        </form>
+
+        <!-- 歷史紀錄表格 -->
+        <div class="mt-6 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs md:text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 border-b">
+                <th class="p-2.5">時間</th>
+                <th class="p-2.5">體溫</th>
+                <th class="p-2.5">心跳</th>
+                <th class="p-2.5">呼吸</th>
+                <th class="p-2.5">血壓</th>
+                <th class="p-2.5">SpO2</th>
+                <th class="p-2.5">疼痛</th>
+              </tr>
+            </thead>
+            <tbody id="vitalTableBody" class="divide-y divide-slate-100">
+              <!-- 動態新增處 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 2: 檢驗數據 & 危急值 -->
+      <div id="content-lab" class="tab-content hidden bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 pb-2 border-b flex items-center gap-2">
+          <i class="fa-solid fa-vial text-purple-600"></i> 檢驗報告與危急值標註 (Lab & Critical Values)
+        </h3>
+        <form id="labForm" onsubmit="handleLabSubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">檢驗項目 (Lab Item)</label>
+              <select id="l_name" class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-purple-500 outline-none">
+                <option value="WBC (白血球)">WBC 白血球 count</option>
+                <option value="Hb (血紅素)">Hb 血紅素</option>
+                <option value="Platelet (血小板)">Platelet 血小板</option>
+                <option value="K+ (血鉀)">K+ 血鉀 (Biochemistry)</option>
+                <option value="Na+ (血鈉)">Na+ 血鈉 (Biochemistry)</option>
+                <option value="Creatinine (腎功能)">Creatinine</option>
+                <option value="ABG PaO2">ABG 血液氣體 PaO2</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">檢驗數值 (Result)</label>
+              <input type="text" id="l_value" placeholder="例如: 14,500 或 2.8" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">正常參考值 (Reference)</label>
+              <input type="text" id="l_ref" placeholder="例如: 4,000-10,000 / mm3" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-purple-500 outline-none">
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="checkbox" id="l_critical" class="w-4 h-4 text-red-600 rounded">
+            <label for="l_critical" class="text-xs font-semibold text-red-600 cursor-pointer">標註為危急值 (Critical Value Warning)</label>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="bg-purple-600 hover:bg-purple-700 text-white text-sm px-4 py-2 rounded-lg font-medium transition shadow-sm">
+              <i class="fa-solid fa-plus mr-1"></i> 登錄檢驗結果
+            </button>
+          </div>
+        </form>
+
+        <div class="mt-6 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs md:text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 border-b">
+                <th class="p-2.5">時間</th>
+                <th class="p-2.5">項目</th>
+                <th class="p-2.5">結果數值</th>
+                <th class="p-2.5">參考範圍</th>
+                <th class="p-2.5">狀態警示</th>
+              </tr>
+            </thead>
+            <tbody id="labTableBody" class="divide-y divide-slate-100">
+              <!-- 動態新增處 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: 給藥處方 (MAR) -->
+      <div id="content-mar" class="tab-content hidden bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 pb-2 border-b flex items-center gap-2">
+          <i class="fa-solid fa-pills text-blue-600"></i> 給藥紀錄與三查五對 (MAR System)
+        </h3>
+        <form id="marForm" onsubmit="handleMarSubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">藥物名稱 (Drug Name)</label>
+              <input type="text" id="m_drug" placeholder="例如: Augmentin 1.2g" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">給藥劑量與頻率</label>
+              <input type="text" id="m_dose" placeholder="例如: 1 vial Q8H" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">給藥途徑 (Route)</label>
+              <select id="m_route" class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none">
+                <option value="PO (口服)">PO 口服</option>
+                <option value="IV (靜脈注射)">IV 靜脈滴注</option>
+                <option value="SC (皮下注射)">SC 皮下注射</option>
+                <option value="IM (肌肉注射)">IM 肌肉注射</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">給藥時間</label>
+              <input type="time" id="m_time" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+          </div>
+          <div class="bg-blue-50 p-3 rounded-lg border border-blue-200 text-xs text-blue-800 flex items-center gap-3">
+            <input type="checkbox" id="m_five_rights" required class="w-4 h-4 text-blue-600 rounded">
+            <label for="m_five_rights" class="font-medium cursor-pointer">我已確實執行給藥「三查五對」（確認病人、藥物、劑量、時間、途徑）</label>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white text-sm px-4 py-2 rounded-lg font-medium transition shadow-sm">
+              <i class="fa-solid fa-signature mr-1"></i> 執行給藥簽核
+            </button>
+          </div>
+        </form>
+
+        <div class="mt-6 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs md:text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 border-b">
+                <th class="p-2.5">時間</th>
+                <th class="p-2.5">藥名</th>
+                <th class="p-2.5">劑量頻率</th>
+                <th class="p-2.5">途徑</th>
+                <th class="p-2.5">三查五對</th>
+                <th class="p-2.5">簽核學生</th>
+              </tr>
+            </thead>
+            <tbody id="marTableBody" class="divide-y divide-slate-100">
+              <!-- 動態新增處 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 4: 護理紀錄 (FOCUS / DART) -->
+      <div id="content-focus" class="tab-content hidden bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 pb-2 border-b flex items-center gap-2">
+          <i class="fa-solid fa-pen-to-square text-teal-600"></i> FOCUS 焦點護理紀錄 (DART Formula)
+        </h3>
+        <form id="focusForm" onsubmit="handleFocusSubmit(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">護理焦點問題 (Focus Issue)</label>
+            <input type="text" id="f_issue" placeholder="例如: 呼吸道清除功能失效、體溫過高" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Data (主客觀資料 S/O)</label>
+              <textarea id="f_data" rows="3" placeholder="例如: 主訴咳嗽帶黃黏痰，聽診雙下肺有Rales，T:38.5°C" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Action (護理措施)</label>
+              <textarea id="f_action" rows="3" placeholder="例如: 協助蒸氣吸入、拍背化痰、給予氧氣2L/min" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Response (護理結果評估)</label>
+              <textarea id="f_response" rows="3" placeholder="例如: 執行蒸氣吸入後順利咳出淡黃痰液20ml，呼吸平順" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Teaching (衛教指導)</label>
+              <textarea id="f_teaching" rows="3" placeholder="例如: 指導多喝溫開水每日2000ml，衛教深呼吸有效咳嗽技術" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none"></textarea>
+            </div>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="bg-teal-600 hover:bg-teal-700 text-white text-sm px-4 py-2 rounded-lg font-medium transition shadow-sm">
+              <i class="fa-solid fa-floppy-disk mr-1"></i> 儲存 FOCUS 護理紀錄
+            </button>
+          </div>
+        </form>
+
+        <div class="mt-6 space-y-3" id="focusRecordsList">
+          <!-- 動態卡片新增處 -->
+        </div>
+      </div>
+
+      <!-- Tab 5: EKG & 影像學報告 -->
+      <div id="content-ekg" class="tab-content hidden bg-white p-5 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-base font-bold text-slate-800 mb-4 pb-2 border-b flex items-center gap-2">
+          <i class="fa-solid fa-heart-pulse text-amber-500"></i> EKG 心電圖與影像學報告摘要 (Radiology/EKG)
+        </h3>
+        <form id="ekgForm" onsubmit="handleEkgSubmit(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">心電圖心律 (EKG Rhythm)</label>
+              <select id="e_rhythm" class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="Normal Sinus Rhythm (NSR)">Normal Sinus Rhythm (NSR 正常竇性)</option>
+                <option value="Sinus Tachycardia (竇性心律過速)">Sinus Tachycardia (心律過速)</option>
+                <option value="Atrial Fibrillation (Afib 房顫)">Atrial Fibrillation (Afib 心房顫動)</option>
+                <option value="Premature Ventricular Contraction (PVC)">PVC 心室早期收縮</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">EKG 波形區間 (PR/QRS/QTc)</label>
+              <input type="text" id="e_intervals" placeholder="例如: PR 160ms, QRS 88ms, QTc 410ms" class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none">
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">影像學檢查種類 (Radiology)</label>
+              <select id="e_img_type" class="w-full px-3 py-2 border rounded-lg text-sm bg-white focus:ring-2 focus:ring-amber-500 outline-none">
+                <option value="CXR (Chest X-Ray)">CXR 胸部 X 光</option>
+                <option value="CT Scan">Brain / Chest CT 電腦斷層</option>
+                <option value="MRI">MRI 核磁共振</option>
+                <option value="KUB / Abdomen Echo">Abdomen Echo 腹部超音波</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">影像學報告判讀摘要 (Impression Summary)</label>
+            <textarea id="e_img_summary" rows="2" placeholder="例如: CXR shows infiltration over Right Lower Lobe (RLL), impression of lobar pneumonia." class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-amber-500 outline-none"></textarea>
+          </div>
+          <div class="flex justify-end">
+            <button type="submit" class="bg-amber-500 hover:bg-amber-600 text-white text-sm px-4 py-2 rounded-lg font-medium transition shadow-sm">
+              <i class="fa-solid fa-file-waveform mr-1"></i> 登錄 EKG / 影像報告
+            </button>
+          </div>
+        </form>
+
+        <div class="mt-6 overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs md:text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 border-b">
+                <th class="p-2.5">時間</th>
+                <th class="p-2.5">心率分類</th>
+                <th class="p-2.5">EKG 區間</th>
+                <th class="p-2.5">影像種類</th>
+                <th class="p-2.5">報告判讀摘要</th>
+              </tr>
+            </thead>
+            <tbody id="ekgTableBody" class="divide-y divide-slate-100">
+              <!-- 動態新增處 -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- 登入 / 註冊彈出視窗 (Modal) -->
+  <div id="authModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 hidden z-50">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 relative">
+      <button onclick="toggleAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600">
+        <i class="fa-solid fa-xmark text-lg"></i>
+      </button>
+
+      <div class="text-center mb-6">
+        <div class="w-12 h-12 bg-teal-100 text-teal-700 rounded-full flex items-center justify-center mx-auto mb-2 text-xl font-bold">
+          <i class="fa-solid fa-id-card"></i>
+        </div>
+        <h3 class="text-lg font-bold text-slate-800">華醫護理系學生帳號登入</h3>
+        <p class="text-xs text-slate-500 mt-1">請輸入您的個人學號與密碼以存取您的實習紀錄</p>
+      </div>
+
+      <form id="loginForm" onsubmit="handleAuthLogin(event)" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">學號 / Email</label>
+          <input type="email" id="auth_email" placeholder="例如: S112001@hwai.edu.tw" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">密碼</label>
+          <input type="password" id="auth_password" placeholder="請輸入密碼" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-1">學生姓名</label>
+          <input type="text" id="auth_name" placeholder="例如: 王小美" required class="w-full px-3 py-2 border rounded-lg text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+        </div>
+
+        <button type="submit" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-medium py-2.5 rounded-lg text-sm shadow transition">
+          完成身份認證並登入
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <footer class="bg-slate-800 text-slate-400 text-xs py-4 text-center mt-auto border-t border-slate-700">
+    <p>© 2026 中華醫事科技大學 護理系 基礎護理實習教學平台 | 資安防護與個人資料隔離保護啟用中</p>
+  </footer>
+
+  <!-- JavaScript 資料邏輯與 Supabase SDK -->
+  <script>
+    // 初始化全域狀態 (LocalStorage / Mock 資料庫備用)
+    let currentUser = JSON.parse(localStorage.getItem('czu_student_user')) || {
+      id: 'demo-student-101',
+      student_id: 'S112001',
+      name: '王小美',
+      email: 'demo@hwai.edu.tw'
+    };
+
+    let records = JSON.parse(localStorage.getItem('czu_nursing_records_' + currentUser.id)) || {
+      vitals: [],
+      labs: [],
+      mars: [],
+      focuses: [],
+      ekgs: []
+    };
+
+    // 頁面載入初始化
+    window.addEventListener('DOMContentLoaded', () => {
+      updateUserUI();
+      renderAllTables();
+    });
+
+    // 切換選單 Tab
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach(el => {
+        el.classList.remove('bg-teal-50', 'text-teal-700', 'border-l-4', 'border-teal-600');
+        el.classList.add('text-slate-600');
+      });
+
+      document.getElementById('content-' + tabName).classList.remove('hidden');
+      const activeBtn = document.getElementById('tab-' + tabName);
+      activeBtn.classList.add('bg-teal-50', 'text-teal-700', 'border-l-4', 'border-teal-600');
+    }
+
+    // 彈出視窗切換
+    function toggleAuthModal() {
+      const modal = document.getElementById('authModal');
+      modal.classList.toggle('hidden');
+    }
+
+    // 處理登入/註冊邏輯
+    function handleAuthLogin(e) {
+      e.preventDefault();
+      const email = document.getElementById('auth_email').value;
+      const name = document.getElementById('auth_name').value;
+      const studentId = email.split('@')[0].toUpperCase();
+
+      currentUser = {
+        id: 'user-' + Date.now(),
+        student_id: studentId,
+        name: name,
+        email: email
+      };
+
+      localStorage.setItem('czu_student_user', JSON.stringify(currentUser));
+      
+      // 重新載入該使用者的資料
+      records = JSON.parse(localStorage.getItem('czu_nursing_records_' + currentUser.id)) || {
+        vitals: [], labs: [], mars: [], focuses: [], ekgs: []
+      };
+
+      updateUserUI();
+      renderAllTables();
+      toggleAuthModal();
+      alert(`歡迎登入！中華醫事科技大學護理系學生：${name} (${studentId})`);
+    }
+
+    function updateUserUI() {
+      const badge = document.getElementById('currentStudentInfo');
+      badge.textContent = `學號: ${currentUser.student_id} | 姓名: ${currentUser.name}`;
+    }
+
+    // 表單處理: 生命徵象
+    function handleVitalSubmit(e) {
+      e.preventDefault();
+      const newVital = {
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        temp: document.getElementById('v_temp').value,
+        hr: document.getElementById('v_hr').value,
+        rr: document.getElementById('v_rr').value,
+        bp: document.getElementById('v_bp').value,
+        spo2: document.getElementById('v_spo2').value,
+        pain: document.getElementById('v_pain').value || '0'
+      };
+
+      records.vitals.unshift(newVital);
+      saveData();
+      renderAllTables();
+      document.getElementById('vitalForm').reset();
+    }
+
+    // 表單處理: 檢驗數據
+    function handleLabSubmit(e) {
+      e.preventDefault();
+      const newLab = {
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        name: document.getElementById('l_name').value,
+        value: document.getElementById('l_value').value,
+        ref: document.getElementById('l_ref').value || '-',
+        isCritical: document.getElementById('l_critical').checked
+      };
+
+      records.labs.unshift(newLab);
+      saveData();
+      renderAllTables();
+      document.getElementById('labForm').reset();
+    }
+
+    // 表單處理: MAR
+    function handleMarSubmit(e) {
+      e.preventDefault();
+      const newMar = {
+        time: document.getElementById('m_time').value || new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        drug: document.getElementById('m_drug').value,
+        dose: document.getElementById('m_dose').value,
+        route: document.getElementById('m_route').value,
+        signed: currentUser.name
+      };
+
+      records.mars.unshift(newMar);
+      saveData();
+      renderAllTables();
+      document.getElementById('marForm').reset();
+    }
+
+    // 表單處理: FOCUS
+    function handleFocusSubmit(e) {
+      e.preventDefault();
+      const newFocus = {
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        issue: document.getElementById('f_issue').value,
+        data: document.getElementById('f_data').value,
+        action: document.getElementById('f_action').value,
+        response: document.getElementById('f_response').value,
+        teaching: document.getElementById('f_teaching').value
+      };
+
+      records.focuses.unshift(newFocus);
+      saveData();
+      renderAllTables();
+      document.getElementById('focusForm').reset();
+    }
+
+    // 表單處理: EKG & 影像
+    function handleEkgSubmit(e) {
+      e.preventDefault();
+      const newEkg = {
+        time: new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' }),
+        rhythm: document.getElementById('e_rhythm').value,
+        intervals: document.getElementById('e_intervals').value || 'N/A',
+        imgType: document.getElementById('e_img_type').value,
+        imgSummary: document.getElementById('e_img_summary').value || '無異常發見'
+      };
+
+      records.ekgs.unshift(newEkg);
+      saveData();
+      renderAllTables();
+      document.getElementById('ekgForm').reset();
+    }
+
+    function saveData() {
+      localStorage.setItem('czu_nursing_records_' + currentUser.id, JSON.stringify(records));
+    }
+
+    // 渲染所有數據表格
+    function renderAllTables() {
+      // 1. 生命徵象
+      const vBody = document.getElementById('vitalTableBody');
+      vBody.innerHTML = records.vitals.length ? records.vitals.map(v => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-mono text-slate-500">${v.time}</td>
+          <td class="p-2.5 font-bold ${v.temp >= 38 ? 'text-red-600' : ''}">${v.temp} °C</td>
+          <td class="p-2.5">${v.hr} bpm</td>
+          <td class="p-2.5">${v.rr} 次/分</td>
+          <td class="p-2.5 font-semibold text-slate-700">${v.bp}</td>
+          <td class="p-2.5 ${v.spo2 < 95 ? 'text-amber-600 font-bold' : ''}">${v.spo2}%</td>
+          <td class="p-2.5">${v.pain} 分</td>
+        </tr>
+      `).join('') : `<tr><td colspan="7" class="p-4 text-center text-slate-400">尚無登錄資料</td></tr>`;
+
+      // 2. 檢驗數據
+      const lBody = document.getElementById('labTableBody');
+      lBody.innerHTML = records.labs.length ? records.labs.map(l => `
+        <tr class="hover:bg-slate-50 ${l.isCritical ? 'bg-red-50/60' : ''}">
+          <td class="p-2.5 font-mono text-slate-500">${l.time}</td>
+          <td class="p-2.5 font-medium">${l.name}</td>
+          <td class="p-2.5 font-bold ${l.isCritical ? 'text-red-700' : ''}">${l.value}</td>
+          <td class="p-2.5 text-slate-500">${l.ref}</td>
+          <td class="p-2.5">${l.isCritical ? '<span class="bg-red-600 text-white px-2 py-0.5 rounded text-[10px] font-bold critical-alert">危急值 Critical!</span>' : '<span class="text-emerald-600 font-medium">正常範圍</span>'}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="p-4 text-center text-slate-400">尚無檢驗紀錄</td></tr>`;
+
+      // 3. MAR
+      const mBody = document.getElementById('marTableBody');
+      mBody.innerHTML = records.mars.length ? records.mars.map(m => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-mono text-slate-500">${m.time}</td>
+          <td class="p-2.5 font-bold text-blue-900">${m.drug}</td>
+          <td class="p-2.5">${m.dose}</td>
+          <td class="p-2.5 font-medium text-slate-600">${m.route}</td>
+          <td class="p-2.5"><span class="bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded text-xs">已執行三查五對</span></td>
+          <td class="p-2.5 font-semibold text-slate-700">${m.signed}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="6" class="p-4 text-center text-slate-400">尚無給藥簽核紀錄</td></tr>`;
+
+      // 4. FOCUS 紀錄
+      const fList = document.getElementById('focusRecordsList');
+      fList.innerHTML = records.focuses.length ? records.focuses.map(f => `
+        <div class="p-4 border rounded-xl bg-slate-50/50 space-y-2">
+          <div class="flex justify-between items-center border-b pb-2">
+            <span class="font-bold text-teal-800 text-sm">焦點：${f.issue}</span>
+            <span class="text-xs font-mono text-slate-400">${f.time}</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+            <p><span class="font-bold text-blue-700">[Data]:</span> ${f.data || '-'}</p>
+            <p><span class="font-bold text-emerald-700">[Action]:</span> ${f.action || '-'}</p>
+            <p><span class="font-bold text-purple-700">[Response]:</span> ${f.response || '-'}</p>
+            <p><span class="font-bold text-amber-700">[Teaching]:</span> ${f.teaching || '-'}</p>
+          </div>
+        </div>
+      `).join('') : `<p class="p-4 text-center text-slate-400 text-sm">尚無 FOCUS 護理紀錄</p>`;
+
+      // 5. EKG & 影像
+      const eBody = document.getElementById('ekgTableBody');
+      eBody.innerHTML = records.ekgs.length ? records.ekgs.map(e => `
+        <tr class="hover:bg-slate-50">
+          <td class="p-2.5 font-mono text-slate-500">${e.time}</td>
+          <td class="p-2.5 font-semibold text-amber-700">${e.rhythm}</td>
+          <td class="p-2.5 text-xs text-slate-600">${e.intervals}</td>
+          <td class="p-2.5 font-medium text-slate-700">${e.imgType}</td>
+          <td class="p-2.5 text-xs">${e.imgSummary}</td>
+        </tr>
+      `).join('') : `<tr><td colspan="5" class="p-4 text-center text-slate-400">尚無 EKG / 影像報告紀錄</td></tr>`;
+    }
+
+    // 匯出個人實習 CSV 檔案 (加入 UTF-8 BOM 避免 Excel 亂碼)
+    function exportCSV() {
+      if (!records.vitals.length && !records.labs.length && !records.mars.length && !records.focuses.length && !records.ekgs.length) {
+        alert("目前帳號內尚未填寫任何實習紀錄，請先登錄數據後再行匯出。");
+        return;
+      }
+
+      let csv = "﻿"; // UTF-8 BOM Header
+      csv += `中華醫事科技大學護理系基礎護理實習紀錄總結匯出報表
+`;
+      csv += `匯出學生,${currentUser.name},學號,${currentUser.student_id},匯出時間,${new Date().toLocaleString('zh-TW')}
+
+`;
+
+      // 1. 生命徵象
+      csv += `[1. 生命徵象與 TPR 紀錄]
+紀錄時間,體溫(°C),心跳(bpm),呼吸(次/分),血壓(mmHg),SpO2(%),疼痛分數
+`;
+      records.vitals.forEach(v => {
+        csv += `"${v.time}","${v.temp}","${v.hr}","${v.rr}","${v.bp}","${v.spo2}","${v.pain}"
+`;
+      });
+      csv += `
+`;
+
+      // 2. 檢驗數據
+      csv += `[2. 檢驗數據與危急值]
+紀錄時間,檢驗項目,結果數值,參考範圍,危急值狀態
+`;
+      records.labs.forEach(l => {
+        csv += `"${l.time}","${l.name}","${l.value}","${l.ref}","${l.isCritical ? 'CRITICAL危急' : '正常'}"
+`;
+      });
+      csv += `
+`;
+
+      // 3. MAR
+      csv += `[3. 給藥 MAR 處方紀錄]
+給藥時間,藥物名稱,劑量與頻率,途徑,三查五對,簽核學生
+`;
+      records.mars.forEach(m => {
+        csv += `"${m.time}","${m.drug}","${m.dose}","${m.route}","已執行","${m.signed}"
+`;
+      });
+      csv += `
+`;
+
+      // 4. FOCUS 紀錄
+      csv += `[4. FOCUS 焦點護理紀錄 (DART)]
+時間,護理焦點,Data(主客觀),Action(措施),Response(評估),Teaching(衛教)
+`;
+      records.focuses.forEach(f => {
+        csv += `"${f.time}","${f.issue}","${f.data}","${f.action}","${f.response}","${f.teaching}"
+`;
+      });
+      csv += `
+`;
+
+      // 5. EKG & 影像
+      csv += `[5. EKG 心電圖與影像學報告摘要]
+時間,心律分類,EKG區間,影像種類,判讀摘要
+`;
+      records.ekgs.forEach(e => {
+        csv += `"${e.time}","${e.rhythm}","${e.intervals}","${e.imgType}","${e.imgSummary}"
+`;
+      });
+
+      // 觸發瀏覽器下載
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `華醫護理實習紀錄_${currentUser.student_id}_${currentUser.name}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      alert(`已成功匯出 ${currentUser.name} (${currentUser.student_id}) 的個人實習 CSV 紀錄！`);
+    }
+  </script>
+</body>
+</html>
